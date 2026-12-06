@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<title>KOPTI AUDIO 리모콘 V1.1</title>
+<style>
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+    body{margin:0;font-family:-apple-system,'Segoe UI','Malgun Gothic',sans-serif;background:#0f172a;color:#e2e8f0;}
+    .app{max-width:440px;margin:0 auto;padding:16px 14px 28px;}
+    h1{font-size:18px;margin:0 0 4px;color:#fff;}
+    .sub{font-size:12px;color:#94a3b8;margin-bottom:14px;}
+    .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px;margin-bottom:12px;}
+    .row{display:flex;gap:10px;}
+    button{font-family:inherit;border:none;border-radius:12px;font-weight:bold;cursor:pointer;color:#fff;}
+    button:disabled{opacity:.3;cursor:not-allowed;}
+    .conn{width:100%;padding:15px;font-size:16px;background:#2563eb;}
+    .conn.on{background:#dc2626;}
+    .chip{display:inline-block;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:bold;background:#334155;color:#94a3b8;}
+    .chip.on{background:#16a34a;color:#fff;}
+    .chip.wait{background:#ca8a04;color:#fff;}
+    .label{font-size:12px;color:#94a3b8;margin-bottom:8px;font-weight:bold;}
+    .src{flex:1;padding:18px 0;font-size:16px;background:#334155;color:#cbd5e1;border:3px solid transparent;}
+    .src.bt.active{background:#0000FF;color:#fff;border-color:#93c5fd;}
+    .src.sd.active{background:#FFFF00;color:#1f2933;border-color:#fef08a;}
+    .src.aux.active{background:#FF0000;color:#fff;border-color:#fca5a5;}
+    .vol{display:flex;align-items:center;gap:10px;}
+    .vbtn{width:84px;height:84px;font-size:34px;background:#475569;}
+    .vbtn:active{background:#64748b;}
+    .vdisp{flex:1;text-align:center;}
+    .vdb{font-size:34px;font-weight:bold;color:#fff;}
+    .vreg{font-size:12px;color:#94a3b8;}
+    .skip{width:100%;padding:14px;font-size:15px;background:#ca8a04;margin-top:10px;display:none;}
+    .bt-on{display:none;border:2px solid #0000FF;background:#0000FF;color:#fff;border-radius:12px;padding:12px;}
+    .bt-on .t1{font-size:15px;font-weight:bold;}
+    .bt-on .t2{font-size:12.5px;margin-top:4px;opacity:.9;}
+    .bt-off{font-size:13px;color:#94a3b8;}
+    .refresh{padding:8px 12px;font-size:12px;background:#334155;color:#cbd5e1;}
+    input{font-family:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;width:100%;}
+    .pinrow{display:flex;gap:8px;}
+    .pinrow input{flex:1;letter-spacing:8px;text-align:center;font-size:22px;}
+    .okbtn{padding:0 18px;font-size:15px;background:#16a34a;}
+    .msg{font-size:12.5px;margin-top:8px;min-height:16px;}
+    .msg.err{color:#f87171;} .msg.ok{color:#4ade80;} .msg.info{color:#fbbf24;}
+    .dname{font-size:16px;font-weight:bold;color:#93c5fd;margin-bottom:8px;}
+    .namebtns{display:flex;gap:8px;margin-top:8px;}
+    .namebtns button{flex:1;padding:12px;font-size:14px;background:#2563eb;}
+    .namebtns button.gray{background:#475569;}
+    #log{font-family:Consolas,monospace;font-size:11px;color:#64748b;max-height:120px;overflow-y:auto;white-space:pre-wrap;}
+    .warn{font-size:12px;color:#fbbf24;margin-top:8px;display:none;}
+    .hidden{display:none;}
+</style>
+</head>
+<body>
+<div class="app">
+    <h1>🎛️ KOPTI AUDIO 리모콘 <span style="font-size:12px;color:#94a3b8;">V1.1</span></h1>
+    <div class="sub">BLE 리모콘 · 펌웨어 GEN2 V1.4 이상 · 안드로이드 크롬 전용</div>
+
+    <div class="card">
+        <button id="connBtn" class="conn">📶 앰프 연결</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+            <span id="connChip" class="chip">미연결</span>
+            <button id="refreshBtn" class="refresh" disabled>🔄 상태 새로고침</button>
+        </div>
+        <div id="warn" class="warn"></div>
+    </div>
+
+    <!-- [V1.1] PIN 인증 -->
+    <div class="card hidden" id="authCard">
+        <div class="label">🔒 리모콘 PIN (4자리)</div>
+        <div class="pinrow">
+            <input type="password" id="pinInput" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="••••">
+            <button id="pinBtn" class="okbtn">확인</button>
+        </div>
+        <div id="authMsg" class="msg info">PIN을 입력하세요. (기본 1234, DSP 툴에서 변경 가능)</div>
+    </div>
+
+    <div id="mainUi" class="hidden">
+        <div class="card">
+            <div class="label">블루투스 오디오 (BT)</div>
+            <div id="btOn" class="bt-on">
+                <div class="t1" id="btT1">🔵 BT 연결됨</div>
+                <div class="t2">다른 기기는 연결할 수 없습니다 — 현재 기기에서 블루투스 연결을 먼저 끊으세요.</div>
+            </div>
+            <div id="btOff" class="bt-off">-</div>
+        </div>
+
+        <div class="card">
+            <div class="label">소스 선택</div>
+            <div class="row">
+                <button id="srcBt" class="src bt">BT</button>
+                <button id="srcSd" class="src sd">SD</button>
+                <button id="srcAux" class="src aux">AUX</button>
+            </div>
+            <button id="skipBtn" class="skip">⏭️ 다음 곡 (SD)</button>
+        </div>
+
+        <div class="card">
+            <div class="label">볼륨</div>
+            <div class="vol">
+                <button id="volDn" class="vbtn">−</button>
+                <div class="vdisp">
+                    <div class="vdb" id="vdb">-- dB</div>
+                    <div class="vreg" id="vreg">reg --</div>
+                </div>
+                <button id="volUp" class="vbtn">+</button>
+            </div>
+            <div class="vreg" id="sdNote" style="text-align:center;margin-top:6px;display:none;">SD 모드는 실제 출력에 −3dB가 추가 적용됩니다</div>
+        </div>
+
+        <!-- [V1.1] BT 이름 변경 -->
+        <div class="card">
+            <div class="label">📛 앰프 BT 이름</div>
+            <div class="dname" id="dname">-</div>
+            <input type="text" id="nameInput" maxlength="15" placeholder="새 이름 (최대 15자, 영문/숫자/_/-)">
+            <div class="namebtns">
+                <button id="nameBtn">이름 변경</button>
+                <button id="nameAutoBtn" class="gray">자동 이름</button>
+            </div>
+            <div id="nameMsg" class="msg info">변경 시 앰프가 재부팅됩니다. 페어링된 폰은 기기 삭제 후 재페어링하세요.</div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="label">로그</div>
+        <div id="log"></div>
+    </div>
+</div>
+
+<script>
+const NUS_SERVICE="6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const NUS_RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e";   // 리모콘 -> 앰프 (write)
+const NUS_TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e";   // 앰프 -> 리모콘 (notify)
+
+let device=null,rxChar=null,txChar=null,writeChain=Promise.resolve();
+let authed=false,triedSavedPin=false,pendingPin="";
+let st={mode:"",vol:null,bt:false,mac:"",name:"",hasSd:true,hasAdc:true,dname:""};
+
+const $=id=>document.getElementById(id);
+const connBtn=$('connBtn'),connChip=$('connChip'),refreshBtn=$('refreshBtn'),warn=$('warn');
+const srcBtns={BT:$('srcBt'),SD:$('srcSd'),AUX:$('srcAux')};
+
+function log(t){const el=$('log');el.textContent+=`[${new Date().toLocaleTimeString()}] ${t}\n`;el.scrollTop=el.scrollHeight;}
+function showWarn(t){warn.textContent=t;warn.style.display=t?"block":"none";}
+function setMsg(id,t,cls){const e=$(id);e.textContent=t;e.className="msg "+(cls||"info");}
+
+// PIN 기억 (브라우저 저장소, 기기별)
+function pinKey(){return "kopti_pin_"+(device&&device.id?device.id:"x");}
+function loadPin(){try{return localStorage.getItem(pinKey())||"";}catch(e){return "";}}
+function savePin(p){try{localStorage.setItem(pinKey(),p);}catch(e){}}
+function clearPin(){try{localStorage.removeItem(pinKey());}catch(e){}}
+
+if(!navigator.bluetooth){showWarn("⚠️ 이 브라우저는 Web Bluetooth를 지원하지 않습니다. 안드로이드 크롬에서 HTTPS 주소로 열어주세요.");connBtn.disabled=true;}
+
+function fmtMac(m){return m.length===12?m.match(/.{2}/g).join(":"):m;}
+
+function render(){
+    const online=!!(device&&device.gatt.connected);
+    connBtn.innerText=online?"❌ 연결 해제":"📶 앰프 연결";
+    connBtn.className="conn"+(online?" on":"");
+    if(!online){connChip.innerText="미연결";connChip.className="chip";}
+    else if(!authed){connChip.innerText="PIN 인증 대기";connChip.className="chip wait";}
+    else{connChip.innerText=`연결됨: ${st.dname||device.name||"KOPTI"}`;connChip.className="chip on";}
+    refreshBtn.disabled=!(online&&authed);
+    $('authCard').classList.toggle("hidden",!(online&&!authed));
+    $('mainUi').classList.toggle("hidden",!(online&&authed));
+    if(!(online&&authed))return;
+
+    srcBtns.SD.disabled=!st.hasSd;srcBtns.AUX.disabled=!st.hasAdc;
+    for(const k in srcBtns)srcBtns[k].classList.toggle("active",st.mode===k);
+    $('skipBtn').style.display=(st.mode==="SD")?"block":"none";
+    $('sdNote').style.display=(st.mode==="SD")?"block":"none";
+    if(st.vol!==null){
+        const db=12-0.5*st.vol;
+        $('vdb').innerText=(db>0?"+":"")+db.toFixed(1)+" dB";
+        $('vreg').innerText="reg 0x"+st.vol.toString(16).toUpperCase().padStart(2,"0");
+    }
+    // BT 연결 표시 (LED BT 색과 동일한 파랑 0000FF)
+    if(st.bt){
+        $('btOn').style.display="block";$('btOff').style.display="none";
+        $('btT1').innerText=`🔵 BT 연결됨: ${st.name?st.name+" ":""}(${fmtMac(st.mac)})`;
+    }else{
+        $('btOn').style.display="none";$('btOff').style.display="block";
+        $('btOff').innerText=(st.mode==="BT")?`연결된 기기 없음 — 폰 블루투스에서 "${st.dname||"KOPTI_AUDIO"}" 선택해 연결`:"SD/AUX 모드 — BT는 숨김 상태 (BT 선택 시 마지막 기기 자동 재연결)";
+    }
+    $('dname').innerText=st.dname||"-";
+}
+
+function handleMsg(m){
+    const p=m.split(",");
+    switch(p[0]){
+        case "AUTH":
+            if(p[1]==="OK"){authed=true;if(pendingPin)savePin(pendingPin);log("🔓 PIN 인증 성공");}
+            else if(p[1]==="FAIL"){authed=false;clearPin();$('pinInput').value="";setMsg("authMsg",`❌ PIN이 틀렸습니다. (남은 시도 ${p[2]}회)`,"err");log("PIN 오류, 남은 "+p[2]);}
+            else if(p[1]==="LOCK"){authed=false;clearPin();setMsg("authMsg","⛔ PIN 10회 오류 — 연결이 해제됩니다.","err");log("PIN 잠금, 연결 해제");}
+            else if(p[1]==="REQ"){authed=false;setMsg("authMsg","PIN 인증이 필요합니다.","info");}
+            break;
+        case "M":st.mode=p[1];break;
+        case "VOL":st.vol=parseInt(p[1],16);break;
+        case "B":st.bt=(p[1]==="1");st.mac=st.bt?(p[2]||""):"";if(!st.bt)st.name="";break;
+        case "N":st.name=m.substring(2);break;
+        case "A":st.hasSd=(p[1]==="1");st.hasAdc=(p[2]==="1");break;
+        case "DN":st.dname=m.substring(3);break;
+        case "NAME_OK":setMsg("nameMsg","✅ 저장됨 — 앰프 재부팅 중. 잠시 후 [앰프 연결]로 다시 연결하세요.","ok");log("이름 변경 완료, 앰프 재부팅");break;
+        case "NAME_ERR":setMsg("nameMsg","❌ 이름은 1~15자, 영문/숫자/_/- 만 가능합니다.","err");break;
+        default:log("? "+m);return;
+    }
+    render();
+}
+
+function send(cmd,quiet){
+    if(!rxChar)return;
+    if(!quiet)log("» "+cmd);
+    // GATT 쓰기는 동시에 하나만 가능 -> 체인으로 직렬화
+    writeChain=writeChain.then(()=>rxChar.writeValue(new TextEncoder().encode(cmd))).catch(e=>log("전송 실패: "+e.message));
+}
+
+function sendPin(pin){
+    pendingPin=pin;
+    log("» PW,****");
+    send("PW,"+pin,true);
+}
+
+async function connect(){
+    showWarn("");
+    try{
+        device=await navigator.bluetooth.requestDevice({filters:[{services:[NUS_SERVICE]}],optionalServices:[NUS_SERVICE]});
+        device.addEventListener("gattserverdisconnected",onDisconnected);
+        log("연결 중: "+(device.name||"?"));
+        const server=await device.gatt.connect();
+        const svc=await server.getPrimaryService(NUS_SERVICE);
+        rxChar=await svc.getCharacteristic(NUS_RX);
+        txChar=await svc.getCharacteristic(NUS_TX);
+        await txChar.startNotifications();
+        txChar.addEventListener("characteristicvaluechanged",e=>{
+            const m=new TextDecoder().decode(e.target.value).trim();
+            if(m)handleMsg(m);
+        });
+        authed=false;st.dname=device.name||"";
+        log("✅ 연결 완료 — PIN 인증 필요");
+        setMsg("authMsg","PIN을 입력하세요. (기본 1234, DSP 툴에서 변경 가능)","info");
+        render();
+        const saved=loadPin();
+        if(saved){setMsg("authMsg","저장된 PIN으로 인증 중...","info");sendPin(saved);}
+        else $('pinInput').focus();
+    }catch(e){
+        log("❌ 연결 실패: "+e.message);
+        if(device&&device.gatt.connected)device.gatt.disconnect();
+        device=null;rxChar=null;txChar=null;authed=false;render();
+    }
+}
+
+function onDisconnected(){
+    log("연결 끊김");
+    rxChar=null;txChar=null;authed=false;writeChain=Promise.resolve();
+    render();
+}
+
+connBtn.onclick=()=>{if(device&&device.gatt.connected){device.gatt.disconnect();}else connect();};
+$('pinBtn').onclick=()=>{
+    const v=$('pinInput').value.trim();
+    if(!/^[0-9]{4}$/.test(v)){setMsg("authMsg","PIN은 숫자 4자리입니다.","err");return;}
+    sendPin(v);
+};
+$('pinInput').addEventListener("keydown",e=>{if(e.key==="Enter")$('pinBtn').click();});
+refreshBtn.onclick=()=>send("STATE");
+srcBtns.BT.onclick=()=>send("MODE_BT");
+srcBtns.SD.onclick=()=>send("MODE_SD");
+srcBtns.AUX.onclick=()=>send("MODE_AUX");
+$('skipBtn').onclick=()=>send("SKIP");
+$('volUp').onclick=()=>send("VOL+");
+$('volDn').onclick=()=>send("VOL-");
+$('nameBtn').onclick=()=>{
+    const v=$('nameInput').value.trim();
+    if(!/^[A-Za-z0-9_-]{1,15}$/.test(v)){setMsg("nameMsg","❌ 이름은 1~15자, 영문/숫자/_/- 만 가능합니다.","err");return;}
+    if(!confirm(`BT 이름을 "${v}"(으)로 변경합니다.\n앰프가 재부팅되고 이 리모콘 연결도 끊깁니다.\n계속할까요?`))return;
+    send("NAME,"+v);$('nameInput').value="";
+};
+$('nameAutoBtn').onclick=()=>{
+    if(!confirm("자동 이름(KOPTI_AUDIO_+MAC 4자리)으로 되돌립니다.\n앰프가 재부팅됩니다. 계속할까요?"))return;
+    send("NAME,AUTO");
+};
+
+render();
+</script>
+</body>
+</html>
